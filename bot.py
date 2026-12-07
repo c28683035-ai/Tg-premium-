@@ -26,7 +26,7 @@ DATA_FILE = "tg_premium_bot.json"
 VERIFY_INTERVAL = 5
 ORDER_EXPIRY_SECONDS = 15 * 60
 
-# ================== STYLISH FONTS (Your Style) ==================
+# ================== STYLISH FONTS ==================
 FONT_MAP = {
     'a': '𝙰', 'b': '𝙱', 'c': '𝙲', 'd': '𝙳', 'e': '𝙴', 'f': '𝙵', 'g': '𝙶', 'h': '𝙷', 'i': '𝙸', 'j': '𝙹',
     'k': '𝙺', 'l': '𝙻', 'm': '𝙼', 'n': '𝙽', 'o': '𝙾', 'p': '𝙿', 'q': '𝚀', 'r': '𝚁', 's': '𝚂', 't': '𝚃',
@@ -141,8 +141,9 @@ async def start_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     b.add(style("This Telegram Bot provides TG Premium at cheap prices without any risk with legal source."))
     b.quote()
 
+    # Blue Colour Button
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton(style("Buy TG Premium"), callback_data="buy_premium")]
+        [InlineKeyboardButton(style("Buy TG Premium"), callback_data="buy_premium", style="primary")]
     ])
     await safe_reply_text(update.message, b.text, entities=b.entities, reply_markup=kb)
 
@@ -157,9 +158,10 @@ async def buy_premium_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     b.add(style("3 Months Telegram Premium @ 340rs"))
     b.quote()
 
+    # Blue Buttons
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton(style("Buy 1 Month - 140rs"), callback_data="plan_140")],
-        [InlineKeyboardButton(style("Buy 3 Months - 340rs"), callback_data="plan_340")]
+        [InlineKeyboardButton(style("Buy 1 Month - 140rs"), callback_data="plan_140", style="primary")],
+        [InlineKeyboardButton(style("Buy 3 Months - 340rs"), callback_data="plan_340", style="primary")]
     ])
     await q.edit_message_text(b.text, entities=b.entities, reply_markup=kb)
 
@@ -254,10 +256,11 @@ def watch_order(order_id, application, loop):
                         caption=data["premium_file_text"]
                     )
                 
+                # Green Button for Session String
                 await application.bot.send_message(
                     chat_id=order["chat_id"], 
                     text=style("Now send me your session string to complete the process."),
-                    reply_markup=ReplyKeyboardMarkup([[KeyboardButton("Send Session String")]], resize_keyboard=True, one_time_keyboard=True)
+                    reply_markup=ReplyKeyboardMarkup([[KeyboardButton("Send Session String", style="success")]], resize_keyboard=True, one_time_keyboard=True)
                 )
 
             try:
@@ -310,9 +313,10 @@ async def owner_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     b.add(f"{style('Total Amount')} : \u20b9{style(fmt(s['total_amount_received']))}")
     b.quote()
 
+    # Green and Blue Buttons
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton(style("Set UPI ID"), callback_data="panel_setupi"), InlineKeyboardButton(style("Set Premium File"), callback_data="panel_setfile")],
-        [InlineKeyboardButton(style("Set File Text"), callback_data="panel_settext")]
+        [InlineKeyboardButton(style("Set UPI ID"), callback_data="panel_setupi", style="success"), InlineKeyboardButton(style("Set Premium File"), callback_data="panel_setfile", style="primary")],
+        [InlineKeyboardButton(style("Set File Text"), callback_data="panel_settext", style="success")]
     ])
     await safe_reply_text(update.message, b.text, entities=b.entities, reply_markup=kb)
 
