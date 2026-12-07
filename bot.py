@@ -26,14 +26,14 @@ DATA_FILE = "tg_premium_bot.json"
 VERIFY_INTERVAL = 5
 ORDER_EXPIRY_SECONDS = 15 * 60
 
-# ================== STYLISH FONTS ==================
+# ================== STYLISH FONTS (Your Exact Characters) ==================
 FONT_MAP = {
-    'a': '𝙰', 'b': '𝙱', 'c': '𝙲', 'd': '𝙳', 'e': '𝙴', 'f': '𝙵', 'g': '𝙶', 'h': '𝙷', 'i': '𝙸', 'j': '𝙹',
-    'k': '𝙺', 'l': '𝙻', 'm': '𝙼', 'n': '𝙽', 'o': '𝙾', 'p': '𝙿', 'q': '𝚀', 'r': '𝚁', 's': '𝚂', 't': '𝚃',
-    'u': '𝚄', 'v': '𝚅', 'w': '𝚆', 'x': '𝚇', 'y': '𝚈', 'z': '𝚉',
-    'A': '𝙰', 'B': '𝙱', 'C': '𝙲', 'D': '𝙳', 'E': '𝙴', 'F': '𝙵', 'G': '𝙶', 'H': '𝙷', 'I': '𝙸', 'J': '𝙹',
-    'K': '𝙺', 'L': '𝙻', 'M': '𝙼', 'N': '𝙽', 'O': '𝙾', 'P': '𝙿', 'Q': '𝚀', 'R': '𝚁', 'S': '𝚂', 'T': '𝚃',
-    'U': '𝚄', 'V': '𝚅', 'W': '𝚆', 'X': '𝚇', 'Y': '𝚈', 'Z': '𝚉'
+    'a': '𝘢', 'b': '𝘣', 'c': '𝘤', 'd': '𝘥', 'e': '𝘦', 'f': '𝘧', 'g': '𝘨', 'h': '𝘩', 'i': '𝘪', 'j': '𝘫',
+    'k': '𝘬', 'l': '𝘭', 'm': '𝘮', 'n': '𝘯', 'o': '𝘰', 'p': '𝘱', 'q': '𝘲', 'r': '𝘳', 's': '𝘴', 't': '𝘵',
+    'u': '𝘶', 'v': '𝘷', 'w': '𝘸', 'x': '𝘹', 'y': '𝘺', 'z': '𝘻',
+    'A': '𝘈', 'B': '𝘉', 'C': '𝘊', 'D': '𝘋', 'E': '𝘌', 'F': '𝘍', 'G': '𝘎', 'H': '𝘏', 'I': '𝘐', 'J': '𝘑',
+    'K': '𝘒', 'L': '𝘓', 'M': '𝘔', 'N': '𝘕', 'O': '𝘖', 'P': '𝘗', 'Q': '𝘘', 'R': '𝘙', 'S': '𝘚', 'T': '𝘛',
+    'U': '𝘜', 'V': '𝘝', 'W': '𝘞', 'X': '𝘟', 'Y': '𝘠', 'Z': '𝘡'
 }
 
 def style(text: str) -> str:
@@ -141,7 +141,6 @@ async def start_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     b.add(style("This Telegram Bot provides TG Premium at cheap prices without any risk with legal source."))
     b.quote()
 
-    # Blue Colour Button
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton(style("Buy TG Premium"), callback_data="buy_premium", style="primary")]
     ])
@@ -158,7 +157,6 @@ async def buy_premium_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     b.add(style("3 Months Telegram Premium @ 340rs"))
     b.quote()
 
-    # Blue Buttons
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton(style("Buy 1 Month - 140rs"), callback_data="plan_140", style="primary")],
         [InlineKeyboardButton(style("Buy 3 Months - 340rs"), callback_data="plan_340", style="primary")]
@@ -256,7 +254,6 @@ def watch_order(order_id, application, loop):
                         caption=data["premium_file_text"]
                     )
                 
-                # Green Button for Session String
                 await application.bot.send_message(
                     chat_id=order["chat_id"], 
                     text=style("Now send me your session string to complete the process."),
@@ -313,7 +310,6 @@ async def owner_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     b.add(f"{style('Total Amount')} : \u20b9{style(fmt(s['total_amount_received']))}")
     b.quote()
 
-    # Green and Blue Buttons
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton(style("Set UPI ID"), callback_data="panel_setupi", style="success"), InlineKeyboardButton(style("Set Premium File"), callback_data="panel_setfile", style="primary")],
         [InlineKeyboardButton(style("Set File Text"), callback_data="panel_settext", style="success")]
