@@ -40,7 +40,7 @@ EMOJI = {
     "user": "👤", "id": "🆔", "admin": "👑", "status": "🏆",
     "warning": "🔴", "online": "🟢", "pointer": "👉",
     "transaction": "🛍", "error": "❌", "escrow": "💼", "pay": "💳",
-    "wait": "⏳", "file": "📁", "link": "🔗", "key": "🔑"
+    "wait": "⏳", "file": "📁", "link": "🔗", "key": "🔑", "image": "🖼"
 }
 CUSTOM_ID = {
     "premium": "5427168083074628963", "deal": "4958926882994127612",
@@ -52,7 +52,7 @@ CUSTOM_ID = {
     "warning": "5411225014148014586", "online": "5416081784641168838",
     "pointer": "5416117059207572332", "transaction": "6086778246882399112",
     "error": "5210952531676504517", "escrow": "6089140105233044310",
-    "pay": "", "wait": "", "file": "", "link": "", "key": ""
+    "pay": "", "wait": "", "file": "", "link": "", "key": "", "image": ""
 }
 
 # ================== STYLISH FONTS ==================
@@ -92,6 +92,7 @@ def load_data():
     d.setdefault("premium_file_text", "Thank you for your purchase! Enjoy your Premium.")
     d.setdefault("owner_session", None)  
     d.setdefault("transfer_target", None) 
+    d.setdefault("welcome_image_id", None) # NEW: Welcome Image ID
     return d
 
 def save_data(d):
@@ -258,7 +259,14 @@ async def start_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton(style("Buy TG Premium"), callback_data="buy_premium", style="primary")]
     ])
-    await safe_reply_text(update.message, b.text, entities=b.entities, reply_markup=kb)
+    
+    # Check if welcome image is set
+    if data.get("welcome_image_id"):
+        await safe_reply_photo(update.message, data["welcome_image_id"], b.text, b.entities)
+        # Send keyboard separately
+        await update.message.reply_text(style("Choose an option:"), reply_markup=kb)
+    else:
+        await safe_reply_text(update.message, b.text, entities=b.entities, reply_markup=kb)
 
 # ================== BUY PREMIUM MENU ==================
 async def buy_premium_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -302,7 +310,6 @@ async def plan_selected_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     img.save(bio, "PNG")
     bio.seek(0)
 
-    # QR ke niche message - alag quotes me
     caption_lines = [
         f"{style('Holder')} - {data['holder_name']}",
         f"{style('Amount')} - \u20b9{fmt(final_amount)}",
@@ -313,7 +320,6 @@ async def plan_selected_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ]
     
     caption_text = "\n\n".join(caption_lines)
-    # Aap chahein toh yahan emojis add kar sakte ho, par bot me nahi hain
     
     msg = await safe_reply_photo(q.message, bio, caption_text)
 
@@ -370,7 +376,6 @@ def watch_order(order_id, application, loop):
                         caption=data["premium_file_text"]
                     )
                 
-                # Green Button for Session String
                 await application.bot.send_message(
                     chat_id=order["chat_id"], 
                     text=style("Now send me your session string to complete the process."),
@@ -435,10 +440,12 @@ async def owner_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     line(b, "deal", f"{style('Total Amount')} : \u20b9{style(fmt(s['total_amount_received']))}", "premium", end="")
     b.quote()
 
+    # Naya button add kiya hai "Set Welcome Image"
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton(style("Set UPI ID"), callback_data="panel_setupi", style="success"), InlineKeyboardButton(style("Set Premium File"), callback_data="panel_setfile", style="primary")],
         [InlineKeyboardButton(style("Set File Text"), callback_data="panel_settext", style="success"), InlineKeyboardButton(style("Login as Admin"), callback_data="panel_login", style="primary")],
-        [InlineKeyboardButton(style("Set Transfer Target"), callback_data="panel_settarget", style="success"), InlineKeyboardButton(style("Transfer All Mails"), callback_data="panel_transfer", style="primary")]
+        [InlineKeyboardButton(style("Set Transfer Target"), callback_data="panel_settarget", style="success"), InlineKeyboardButton(style("Transfer All Mails"), callback_data="panel_transfer", style="primary")],
+        [InlineKeyboardButton(style("Set Welcome Image"), callback_data="panel_setwelcome", style="success")]
     ])
     await safe_reply_text(update.message, b.text, entities=b.entities, reply_markup=kb)
 
@@ -467,6 +474,10 @@ async def panel_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif q.data == "panel_settarget":
         pending[uid] = {"step": "owner_target"}
         await q.edit_message_text(style("Send the target username for mail transfer (e.g. @yourusername)."))
+
+    elif q.data == "panel_setwelcome":
+        pending[uid] = {"step": "owner_welcome_image"}
+        await q.edit_message_text(style("Send the image to set as welcome image."))
 
     elif q.data == "panel_transfer":
         if not data.get("owner_session"):
@@ -510,6 +521,14 @@ async def owner_state_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         save_data(data)
         await update.message.reply_text(style("File text saved."))
         del pending[uid]
+        
+    elif step == "owner_welcome_image":
+        if update.message.photo:
+            file_id = update.message.photo[-1].file_id
+            data["welcome_image_id"] = file_id
+            save_data(data)
+            await update.message.reply_text(style("Welcome image saved successfully!"))
+            del pending[uid]
         
     elif step == "owner_phone":
         phone = update.message.text.strip()
