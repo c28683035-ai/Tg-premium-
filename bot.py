@@ -21,8 +21,8 @@ from telethon.sessions import StringSession
 
 # ================== CONFIG ==================
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
-GWX_API_KEY = os.environ.get("GWX_API_KEY", "gwx_wsZ0TD4m-lT7tMItKm4EVcP_8SdYNpTI")
-GWX_SERVER_URL = os.environ.get("GWX_SERVER_URL", "https://mdxm85djgi.apps.bot-hosting.cloud").rstrip("/")
+GWX_API_KEY = os.environ.get("GWX_API_KEY", "gwx_NliywSj-jMjUgzR3gYkLwgvnvCK7DTGs")
+GWX_SERVER_URL = os.environ.get("GWX_SERVER_URL", "https://csmsah725f.apps.bot-hosting.cloud").rstrip("/")
 PORT = int(os.environ.get("PORT", 10000))
 DATA_FILE = "tg_premium_bot.json"
 
