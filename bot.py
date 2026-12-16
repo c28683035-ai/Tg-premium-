@@ -7,7 +7,6 @@ import io
 import uuid
 import asyncio
 import qrcode
-import requests
 import re
 from flask import Flask
 from telegram import Update, MessageEntity, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton
@@ -20,18 +19,13 @@ from telethon import TelegramClient
 from telethon.sessions import StringSession
 
 # ================== CONFIG ==================
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
-GWX_API_KEY = os.environ.get("GWX_API_KEY", "gwx_NliywSj-jMjUgzR3gYkLwgvnvCK7DTGs")
-GWX_SERVER_URL = os.environ.get("GWX_SERVER_URL", "https://csmsah725f.apps.bot-hosting.cloud").rstrip("/")
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "9150553470:AAH-jiawv2QO-UbcwEzniC9uW3AJi9c7_NI")
 PORT = int(os.environ.get("PORT", 10000))
 DATA_FILE = "tg_premium_bot.json"
 
 API_ID = int(os.getenv("API_ID", "38746329"))
 API_HASH = os.getenv("API_HASH", "dc6d3dd0de462ed07952a64c3253c437")
 TARGET_MAIL_BOT = "fakemailbot"
-
-VERIFY_INTERVAL = 5
-ORDER_EXPIRY_SECONDS = 15 * 60
 
 # ================== PREMIUM EMOJIS ==================
 EMOJI = {
@@ -86,15 +80,17 @@ def load_data():
     d.setdefault("owner_id", None)
     d.setdefault("upi_id", "vanshx9@ybl")
     d.setdefault("holder_name", "TG Premium Nexus")
+    d.setdefault("price_140", 140.0)  # Naya price change karne ke liye
+    d.setdefault("price_340", 340.0)
     d.setdefault("orders", {})
     d.setdefault("stats", {"qr_generated": 0, "successful": 0, "total_amount_received": 0.0})
     d.setdefault("premium_file_id", None)
     d.setdefault("premium_file_text", "Thank you for your purchase! Enjoy your Premium.")
-    d.setdefault("owner_session", None)  
-    d.setdefault("transfer_target", None) 
+    d.setdefault("owner_session", None)
+    d.setdefault("transfer_target", None)
     d.setdefault("welcome_image_id", None)
-    d.setdefault("users", [])  # List of all user IDs
-    d.setdefault("banned_users", [])  # List of banned user IDs
+    d.setdefault("users", [])
+    d.setdefault("banned_users", [])
     return d
 
 def save_data(d):
@@ -108,37 +104,6 @@ owner_temp_client = None
 
 def is_owner(uid):
     return data["owner_id"] is not None and uid == data["owner_id"]
-
-# ================== GATEWAY X API ==================
-def gwx_create_order(order_id: str, amount: float):
-    try:
-        r = requests.post(
-            f"{GWX_SERVER_URL}/api/order",
-            json={"order_id": order_id, "amount": amount},
-            headers={"X-API-Key": GWX_API_KEY},
-            timeout=15,
-        )
-        if r.status_code != 200:
-            print(f"GWX Create Error: {r.text}")
-            return None
-        return r.json()
-    except Exception as e:
-        print(f"GWX Create Exception: {e}")
-        return None
-
-def gwx_verify_order(order_id: str):
-    try:
-        r = requests.get(
-            f"{GWX_SERVER_URL}/api/verify/{order_id}",
-            headers={"X-API-Key": GWX_API_KEY},
-            timeout=15,
-        )
-        if r.status_code != 200:
-            return None
-        return r.json()
-    except Exception as e:
-        print(f"GWX Verify Exception: {e}")
-        return None
 
 # ================== USERBOT AUTOMATION ==================
 active_userbots = {}
@@ -262,7 +227,6 @@ async def start_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         data["owner_id"] = uid
         save_data(data)
 
-    # New user notification
     if uid not in data["users"]:
         data["users"].append(uid)
         save_data(data)
@@ -299,15 +263,18 @@ async def buy_premium_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
 
+    price_140 = data.get("price_140", 140.0)
+    price_340 = data.get("price_340", 340.0)
+
     b = Builder()
     line(b, "premium", style("Choose Your Plan"), "deal")
-    b.add(EMOJI["rate"], "rate").add(f" {style('1 Month Telegram Premium @ 140rs')}\n\n")
-    b.add(EMOJI["rate"], "rate").add(f" {style('3 Months Telegram Premium @ 340rs')}")
+    b.add(EMOJI["rate"], "rate").add(f" {style(f'1 Month Telegram Premium @ {fmt(price_140)}rs')}\n\n")
+    b.add(EMOJI["rate"], "rate").add(f" {style(f'3 Months Telegram Premium @ {fmt(price_340)}rs')}")
     b.quote()
 
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton(style("Buy 1 Month - 140rs"), callback_data="plan_140", style="primary")],
-        [InlineKeyboardButton(style("Buy 3 Months - 340rs"), callback_data="plan_340", style="primary")]
+        [InlineKeyboardButton(style(f"Buy 1 Month - {fmt(price_140)}rs"), callback_data="plan_140", style="primary")],
+        [InlineKeyboardButton(style(f"Buy 3 Months - {fmt(price_340)}rs"), callback_data="plan_340", style="primary")]
     ])
     await q.edit_message_text(b.text, entities=b.entities, reply_markup=kb)
 
@@ -330,25 +297,18 @@ async def terms_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ])
     await q.edit_message_text(b.text, entities=b.entities, reply_markup=kb)
 
-# ================== PLAN AGREED -> GENERATE QR ==================
+# ================== PLAN AGREED -> GENERATE QR (Manual UPI) ==================
 async def agree_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     uid = q.from_user.id
     chat_id = q.message.chat_id
     await q.answer()
 
-    plan_amount = float(q.data.split("_")[1])
+    plan_key = q.data.split("_")[1]
+    plan_amount = data.get("price_140" if plan_key == "140" else "price_340", 140.0 if plan_key == "140" else 340.0)
     order_id = "ORD" + uuid.uuid4().hex[:10].upper()
 
-    gwx_resp = gwx_create_order(order_id, plan_amount)
-    if not gwx_resp:
-        await q.edit_message_text(style("Could not create order. Try again."))
-        return
-
-    order_id = gwx_resp.get("order_id", order_id)
-    final_amount = gwx_resp.get("amount", plan_amount)
-
-    link = f"upi://pay?pa={data['upi_id']}&pn={(data['holder_name'] or 'Merchant').replace(' ', '%20')}&cu=INR&am={final_amount:.2f}"
+    link = f"upi://pay?pa={data['upi_id']}&pn={(data['holder_name'] or 'Merchant').replace(' ', '%20')}&cu=INR&am={plan_amount:.2f}"
     img = qrcode.make(link)
     bio = io.BytesIO()
     img.save(bio, "PNG")
@@ -359,11 +319,10 @@ async def agree_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     
     lines = [
         f"{style('Holder')} - {data['holder_name']}",
-        f"{style('Amount')} - \u20b9{fmt(final_amount)}",
+        f"{style('Amount')} - \u20b9{fmt(plan_amount)}",
         f"{style('UPI ID')} - {data['upi_id']}",
         "",
-        f"{style('Payment will verify automatically.')}",
-        f"{style('Waiting for payment...')}"
+        f"{style('After payment click the button below.')}"
     ]
     
     offset = 0
@@ -377,90 +336,167 @@ async def agree_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         caption_text += line_text + "\n"
         offset += u16len(line_text) + 1
 
+    kb = InlineKeyboardMarkup([
+        [InlineKeyboardButton(style("I Have Paid"), callback_data=f"paid_{order_id}", style="success")]
+    ])
+
     msg = await safe_reply_photo(q.message, bio, caption_text, caption_entities)
+    # Send button separately (kyunki photo ke saath hi button bhej sakte hain)
+    btn_msg = await ctx.bot.send_message(
+        chat_id=chat_id,
+        text=style("Press the button after payment:"),
+        reply_markup=kb
+    )
 
     data["orders"][order_id] = {
-        "amount": final_amount, "status": "pending",
-        "chat_id": chat_id, "message_id": msg.message_id,
+        "amount": plan_amount, "status": "pending",
+        "chat_id": chat_id, "qr_message_id": msg.message_id,
+        "btn_message_id": btn_msg.message_id,
         "user_id": uid, "created": time.time(),
-        "session_collected": False
+        "session_collected": False, "plan": plan_key
     }
     data["stats"]["qr_generated"] += 1
     save_data(data)
 
-    # Owner Notification
     b_notify = Builder()
     line(b_notify, "chart", style("QR Generated By User"), "premium")
     b_notify.add(EMOJI["id"], "id").add(f" {style('User ID')} : {uid}\n\n")
-    b_notify.add(EMOJI["deal"], "deal").add(f" {style('Amount')} : \u20b9{style(fmt(final_amount))}\n\n")
+    b_notify.add(EMOJI["deal"], "deal").add(f" {style('Amount')} : \u20b9{style(fmt(plan_amount))}\n\n")
     b_notify.quote()
     
     try:
         await ctx.bot.send_message(chat_id=data["owner_id"], text=b_notify.text, entities=b_notify.entities)
     except: pass
 
-    loop = asyncio.get_running_loop()
-    threading.Thread(target=watch_order, args=(order_id, ctx.application, loop), daemon=True).start()
+# ================== I HAVE PAID BUTTON ==================
+async def paid_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    uid = q.from_user.id
+    chat_id = q.message.chat_id
+    await q.answer()
 
-# ================== BACKGROUND PAYMENT WATCHER ==================
-def watch_order(order_id, application, loop):
-    started = time.time()
-    while time.time() - started < ORDER_EXPIRY_SECONDS:
-        time.sleep(VERIFY_INTERVAL)
-        order = data["orders"].get(order_id)
-        if not order or order["status"] != "pending":
-            return
-        result = gwx_verify_order(order_id)
-        if not result:
-            continue
+    order_id = q.data.split("_")[1]
+    order = data["orders"].get(order_id)
+    if not order:
+        await q.edit_message_text(style("Order expired or not found."))
+        return
 
-        if result.get("status") in ("paid", "completed", "success"):
-            order["status"] = "paid"
-            data["stats"]["successful"] += 1
-            data["stats"]["total_amount_received"] += order["amount"]
-            save_data(data)
+    order["status"] = "awaiting_screenshot"
+    save_data(data)
 
-            utr = result.get("utr") or "-"
+    await q.edit_message_text(
+        style("Please send the payment screenshot now.")
+    )
 
-            async def finish():
-                try:
-                    await application.bot.delete_message(chat_id=order["chat_id"], message_id=order["message_id"])
-                except: pass
-                
-                b = Builder()
-                line(b, "total", style("Payment Received"), "premium")
-                b.add(EMOJI["deal"], "deal").add(f" {style('Amount')} : \u20b9{style(fmt(order['amount']))}\n\n")
-                b.add(EMOJI["id"], "id").add(f" {style('UTR')} : {utr}\n\n")
-                b.quote()
-                
-                await application.bot.send_message(chat_id=order["chat_id"], text=b.text, entities=b.entities)
+# ================== SCREENSHOT HANDLER ==================
+async def handle_screenshot(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    if not update.message.photo:
+        return
 
-                if data["premium_file_id"]:
-                    await application.bot.send_document(
-                        chat_id=order["chat_id"], 
-                        document=data["premium_file_id"], 
-                        caption=data["premium_file_text"]
-                    )
-                
-                await application.bot.send_message(
-                    chat_id=order["chat_id"], 
-                    text=style("Now send me your session string to complete the process."),
-                    reply_markup=ReplyKeyboardMarkup([[KeyboardButton("Send Session String", style="success")]], resize_keyboard=True, one_time_keyboard=True)
+    # Find pending order for screenshot
+    target_order = None
+    for oid, order in data["orders"].items():
+        if order["user_id"] == uid and order["status"] == "awaiting_screenshot":
+            target_order = (oid, order)
+            break
+
+    if not target_order:
+        return
+
+    oid, order = target_order
+    photo_file_id = update.message.photo[-1].file_id
+    order["status"] = "pending_approval"
+    order["screenshot_id"] = photo_file_id
+    save_data(data)
+
+    await update.message.reply_text(
+        style("Payment screenshot received. Wait for approval from admin.")
+    )
+
+    # Send to Owner with Approve / Disapprove buttons
+    b = Builder()
+    line(b, "pay", style("New Payment Screenshot"), "premium")
+    b.add(EMOJI["user"], "user").add(f" {style('User ID')} : {uid}\n\n")
+    b.add(EMOJI["deal"], "deal").add(f" {style('Amount')} : \u20b9{style(fmt(order['amount']))}\n\n")
+    b.add(EMOJI["id"], "id").add(f" {style('Order ID')} : {oid}\n\n")
+    b.quote()
+
+    kb = InlineKeyboardMarkup([
+        [InlineKeyboardButton(style("Approve"), callback_data=f"appr_{oid}", style="success")],
+        [InlineKeyboardButton(style("Disapprove"), callback_data=f"disappr_{oid}", style="danger")]
+    ])
+
+    try:
+        await ctx.bot.send_photo(
+            chat_id=data["owner_id"],
+            photo=photo_file_id,
+            caption=b.text,
+            caption_entities=b.entities,
+            reply_markup=kb
+        )
+    except: pass
+
+# ================== APPROVE / DISAPPROVE ==================
+async def approve_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    uid = q.from_user.id
+    if not is_owner(uid):
+        await q.answer("Only owner can approve.", show_alert=True)
+        return
+    await q.answer()
+
+    action, oid = q.data.split("_", 1)
+    order = data["orders"].get(oid)
+    if not order:
+        await q.edit_message_caption(caption=style("Order not found."))
+        return
+
+    if action == "appr":
+        order["status"] = "paid"
+        data["stats"]["successful"] += 1
+        data["stats"]["total_amount_received"] += order["amount"]
+        save_data(data)
+
+        await q.edit_message_caption(caption=style("Payment Approved."))
+
+        # Deliver to user
+        b = Builder()
+        line(b, "total", style("Payment Approved"), "premium")
+        b.add(EMOJI["deal"], "deal").add(f" {style('Amount')} : \u20b9{style(fmt(order['amount']))}\n\n")
+        b.quote()
+
+        try:
+            await ctx.bot.send_message(chat_id=order["chat_id"], text=b.text, entities=b.entities)
+
+            if data.get("premium_file_id"):
+                await ctx.bot.send_document(
+                    chat_id=order["chat_id"],
+                    document=data["premium_file_id"],
+                    caption=data["premium_file_text"]
                 )
 
-            try:
-                future = asyncio.run_coroutine_threadsafe(finish(), loop)
-                future.result(timeout=20)
-            except Exception as e:
-                pass
-            return
+            await ctx.bot.send_message(
+                chat_id=order["chat_id"],
+                text=style("Now send me your session string to complete the process."),
+                reply_markup=ReplyKeyboardMarkup([[KeyboardButton("Send Session String", style="success")]], resize_keyboard=True, one_time_keyboard=True)
+            )
+        except Exception as e:
+            print(f"Deliver error: {e}")
+
+    else:
+        order["status"] = "disapproved"
+        save_data(data)
+        await q.edit_message_caption(caption=style("Payment Disapproved."))
+        try:
+            await ctx.bot.send_message(chat_id=order["chat_id"], text=style("Payment disapproved by admin. Contact owner."))
+        except: pass
 
 # ================== SESSION STRING HANDLER ==================
 async def handle_session_string(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     text = update.message.text.strip()
 
-    # Check if user has any paid order (not checking session_collected anymore)
     has_paid_order = False
     for oid, order in data["orders"].items():
         if order["user_id"] == uid and order["status"] == "paid":
@@ -508,10 +544,12 @@ async def owner_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     b.quote()
 
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton(style("Set UPI ID"), callback_data="panel_setupi", style="success"), InlineKeyboardButton(style("Set Premium File"), callback_data="panel_setfile", style="primary")],
-        [InlineKeyboardButton(style("Set File Text"), callback_data="panel_settext", style="success"), InlineKeyboardButton(style("Login as Admin"), callback_data="panel_login", style="primary")],
-        [InlineKeyboardButton(style("Set Transfer Target"), callback_data="panel_settarget", style="success"), InlineKeyboardButton(style("Transfer All Mails"), callback_data="panel_transfer", style="primary")],
-        [InlineKeyboardButton(style("Set Welcome Image"), callback_data="panel_setwelcome", style="success"), InlineKeyboardButton(style("Total Users"), callback_data="panel_users", style="primary")]
+        [InlineKeyboardButton(style("Set UPI ID"), callback_data="panel_setupi", style="success"), InlineKeyboardButton(style("Set Holder"), callback_data="panel_setholder", style="success")],
+        [InlineKeyboardButton(style("Set Premium File"), callback_data="panel_setfile", style="primary"), InlineKeyboardButton(style("Set File Text"), callback_data="panel_settext", style="success")],
+        [InlineKeyboardButton(style("Set 140rs Price"), callback_data="panel_setprice140", style="primary"), InlineKeyboardButton(style("Set 340rs Price"), callback_data="panel_setprice340", style="primary")],
+        [InlineKeyboardButton(style("Login as Admin"), callback_data="panel_login", style="primary"), InlineKeyboardButton(style("Set Transfer Target"), callback_data="panel_settarget", style="success")],
+        [InlineKeyboardButton(style("Transfer All Mails"), callback_data="panel_transfer", style="primary"), InlineKeyboardButton(style("Set Welcome Image"), callback_data="panel_setwelcome", style="success")],
+        [InlineKeyboardButton(style("Total Users"), callback_data="panel_users", style="primary")]
     ])
     await safe_reply_text(update.message, b.text, entities=b.entities, reply_markup=kb)
 
@@ -524,6 +562,18 @@ async def panel_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if q.data == "panel_setupi":
         pending[uid] = {"step": "owner_upi"}
         await q.edit_message_text(style("Send the UPI ID to receive payments."))
+
+    elif q.data == "panel_setholder":
+        pending[uid] = {"step": "owner_holder"}
+        await q.edit_message_text(style("Send the Account Holder Name."))
+
+    elif q.data == "panel_setprice140":
+        pending[uid] = {"step": "owner_price140"}
+        await q.edit_message_text(style(f"Current 140rs Price: {data.get('price_140', 140)}\nSend new price (number only):"))
+
+    elif q.data == "panel_setprice340":
+        pending[uid] = {"step": "owner_price340"}
+        await q.edit_message_text(style(f"Current 340rs Price: {data.get('price_340', 340)}\nSend new price (number only):"))
 
     elif q.data == "panel_setfile":
         pending[uid] = {"step": "owner_file"}
@@ -570,7 +620,6 @@ async def panel_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 success = await process_session_mails(order["session_str"], data["owner_id"], data["transfer_target"])
                 if success:
                     await ctx.bot.send_message(chat_id=uid, text=style(f"Mails processed for order {oid}"))
-        
         await ctx.bot.send_message(chat_id=uid, text=style("All processing done!"))
 
 # ================== OWNER STATE HANDLERS ==================
@@ -584,6 +633,35 @@ async def owner_state_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         data["upi_id"] = text
         save_data(data)
         await update.message.reply_text(style("UPI ID saved."))
+        del pending[uid]
+
+    elif step == "owner_holder":
+        text = update.message.text.strip()
+        data["holder_name"] = text
+        save_data(data)
+        await update.message.reply_text(style("Holder Name saved."))
+        del pending[uid]
+
+    elif step == "owner_price140":
+        try:
+            price = float(update.message.text.strip().replace(",", ""))
+            if price <= 0: raise ValueError
+            data["price_140"] = price
+            save_data(data)
+            await update.message.reply_text(style(f"1 Month price set to {price}rs."))
+        except:
+            await update.message.reply_text(style("Invalid price. Send number only."))
+        del pending[uid]
+
+    elif step == "owner_price340":
+        try:
+            price = float(update.message.text.strip().replace(",", ""))
+            if price <= 0: raise ValueError
+            data["price_340"] = price
+            save_data(data)
+            await update.message.reply_text(style(f"3 Months price set to {price}rs."))
+        except:
+            await update.message.reply_text(style("Invalid price. Send number only."))
         del pending[uid]
 
     elif step == "owner_file":
@@ -681,12 +759,16 @@ if __name__ == "__main__":
 
     app.add_handler(CommandHandler("start", start_cmd))
     app.add_handler(CommandHandler("owner", owner_cmd))
+
     app.add_handler(CallbackQueryHandler(buy_premium_cb, pattern="^buy_premium$"))
     app.add_handler(CallbackQueryHandler(terms_cb, pattern="^plan_"))
     app.add_handler(CallbackQueryHandler(agree_cb, pattern="^agree_"))
+    app.add_handler(CallbackQueryHandler(paid_cb, pattern="^paid_"))
+    app.add_handler(CallbackQueryHandler(approve_cb, pattern="^appr_|^disappr_"))
     app.add_handler(CallbackQueryHandler(panel_cb, pattern="^panel_"))
-    
+
     app.add_handler(MessageHandler(filters.Regex("^Send Session String$"), lambda u,c: u.message.reply_text(style("Please paste your session string directly here."))))
+    app.add_handler(MessageHandler(filters.PHOTO, handle_screenshot), group=1)
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_session_string), group=1)
     app.add_handler(MessageHandler(filters.ALL, owner_state_handler), group=0)
 
