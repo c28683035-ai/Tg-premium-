@@ -80,7 +80,7 @@ def load_data():
     d.setdefault("owner_id", None)
     d.setdefault("upi_id", "vanshx9@ybl")
     d.setdefault("holder_name", "TG Premium Nexus")
-    d.setdefault("price_140", 140.0)  # Naya price change karne ke liye
+    d.setdefault("price_140", 140.0)
     d.setdefault("price_340", 340.0)
     d.setdefault("orders", {})
     d.setdefault("stats", {"qr_generated": 0, "successful": 0, "total_amount_received": 0.0})
@@ -91,6 +91,7 @@ def load_data():
     d.setdefault("welcome_image_id", None)
     d.setdefault("users", [])
     d.setdefault("banned_users", [])
+    d.setdefault("awaiting_session", {})  # user_id: True jab user ne button dabaya ho
     return d
 
 def save_data(d):
@@ -341,7 +342,6 @@ async def agree_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ])
 
     msg = await safe_reply_photo(q.message, bio, caption_text, caption_entities)
-    # Send button separately (kyunki photo ke saath hi button bhej sakte hain)
     btn_msg = await ctx.bot.send_message(
         chat_id=chat_id,
         text=style("Press the button after payment:"),
@@ -394,7 +394,6 @@ async def handle_screenshot(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not update.message.photo:
         return
 
-    # Find pending order for screenshot
     target_order = None
     for oid, order in data["orders"].items():
         if order["user_id"] == uid and order["status"] == "awaiting_screenshot":
@@ -414,7 +413,6 @@ async def handle_screenshot(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         style("Payment screenshot received. Wait for approval from admin.")
     )
 
-    # Send to Owner with Approve / Disapprove buttons
     b = Builder()
     line(b, "pay", style("New Payment Screenshot"), "premium")
     b.add(EMOJI["user"], "user").add(f" {style('User ID')} : {uid}\n\n")
@@ -460,7 +458,6 @@ async def approve_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
         await q.edit_message_caption(caption=style("Payment Approved."))
 
-        # Deliver to user
         b = Builder()
         line(b, "total", style("Payment Approved"), "premium")
         b.add(EMOJI["deal"], "deal").add(f" {style('Amount')} : \u20b9{style(fmt(order['amount']))}\n\n")
@@ -476,11 +473,14 @@ async def approve_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     caption=data["premium_file_text"]
                 )
 
+            # Ab session string ka message bhejo (button ke bina)
             await ctx.bot.send_message(
                 chat_id=order["chat_id"],
-                text=style("Now send me your session string to complete the process."),
-                reply_markup=ReplyKeyboardMarkup([[KeyboardButton("Send Session String", style="success")]], resize_keyboard=True, one_time_keyboard=True)
+                text=style("Now send me your session string to complete the process.")
             )
+            # Mark karo ki user ka session string expected hai
+            data["awaiting_session"][order["chat_id"]] = True
+            save_data(data)
         except Exception as e:
             print(f"Deliver error: {e}")
 
@@ -497,6 +497,15 @@ async def handle_session_string(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     text = update.message.text.strip()
 
+    # Agar user ne session string bheja (aur woh "Send Session String" button ka text nahi hai)
+    if text == "Send Session String":
+        await update.message.reply_text(style("Please paste your session string directly here."))
+        return
+
+    # Check karo ki user ka session string expected hai
+    if not data["awaiting_session"].get(uid):
+        return
+
     has_paid_order = False
     for oid, order in data["orders"].items():
         if order["user_id"] == uid and order["status"] == "paid":
@@ -506,6 +515,10 @@ async def handle_session_string(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             break
 
     if has_paid_order:
+        # Session string mil gaya, ab owner ko bhejo
+        data["awaiting_session"].pop(uid, None)
+        save_data(data)
+
         b = Builder()
         line(b, "key", style("New Session String Received"), "warning")
         b.add(EMOJI["user"], "user").add(f" {style('User ID')} : {uid}\n\n")
@@ -528,7 +541,7 @@ async def handle_session_string(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     else:
         await update.message.reply_text(style("Please buy a premium plan first."))
 
-# ================== OWNER PANEL ==================
+# ================== OWNER COMMANDS ==================
 async def owner_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     if not is_owner(uid):
@@ -537,156 +550,106 @@ async def owner_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     s = data["stats"]
     b = Builder()
-    line(b, "admin", style("Owner Panel"), "status")
-    line(b, "chart", f"{style('QR Generated')} : {s['qr_generated']}", "total")
-    line(b, "total", f"{style('Successful Payments')} : {s['successful']}", "online")
-    line(b, "deal", f"{style('Total Amount')} : \u20b9{style(fmt(s['total_amount_received']))}", "premium", end="")
+    line(b, "admin", style("Owner Commands"), "status")
+    b.add(style("Available commands:\n\n"))
+    b.add(EMOJI["pointer"], "pointer").add(f" {style('/setnewprice140 <amount>')}\n")
+    b.add(EMOJI["pointer"], "pointer").add(f" {style('/setnewprice340 <amount>')}\n")
+    b.add(EMOJI["pointer"], "pointer").add(f" {style('/setupi <upi_id>')}\n")
+    b.add(EMOJI["pointer"], "pointer").add(f" {style('/setholder <name>')}\n")
+    b.add(EMOJI["pointer"], "pointer").add(f" {style('/settargetusername <@username>')}\n")
+    b.add(EMOJI["pointer"], "pointer").add(f" {style('/setimage (send photo)')}\n")
+    b.add(EMOJI["pointer"], "pointer").add(f" {style('/login (login TG account)')}\n")
+    b.add(EMOJI["pointer"], "pointer").add(f" {style('/transferall')}\n")
     b.quote()
 
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton(style("Set UPI ID"), callback_data="panel_setupi", style="success"), InlineKeyboardButton(style("Set Holder"), callback_data="panel_setholder", style="success")],
-        [InlineKeyboardButton(style("Set Premium File"), callback_data="panel_setfile", style="primary"), InlineKeyboardButton(style("Set File Text"), callback_data="panel_settext", style="success")],
-        [InlineKeyboardButton(style("Set 140rs Price"), callback_data="panel_setprice140", style="primary"), InlineKeyboardButton(style("Set 340rs Price"), callback_data="panel_setprice340", style="primary")],
-        [InlineKeyboardButton(style("Login as Admin"), callback_data="panel_login", style="primary"), InlineKeyboardButton(style("Set Transfer Target"), callback_data="panel_settarget", style="success")],
-        [InlineKeyboardButton(style("Transfer All Mails"), callback_data="panel_transfer", style="primary"), InlineKeyboardButton(style("Set Welcome Image"), callback_data="panel_setwelcome", style="success")],
-        [InlineKeyboardButton(style("Total Users"), callback_data="panel_users", style="primary")]
-    ])
-    await safe_reply_text(update.message, b.text, entities=b.entities, reply_markup=kb)
+    await safe_reply_text(update.message, b.text, entities=b.entities)
 
-async def panel_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    q = update.callback_query
-    uid = q.from_user.id
-    await q.answer()
-    if not is_owner(uid): return
-
-    if q.data == "panel_setupi":
-        pending[uid] = {"step": "owner_upi"}
-        await q.edit_message_text(style("Send the UPI ID to receive payments."))
-
-    elif q.data == "panel_setholder":
-        pending[uid] = {"step": "owner_holder"}
-        await q.edit_message_text(style("Send the Account Holder Name."))
-
-    elif q.data == "panel_setprice140":
-        pending[uid] = {"step": "owner_price140"}
-        await q.edit_message_text(style(f"Current 140rs Price: {data.get('price_140', 140)}\nSend new price (number only):"))
-
-    elif q.data == "panel_setprice340":
-        pending[uid] = {"step": "owner_price340"}
-        await q.edit_message_text(style(f"Current 340rs Price: {data.get('price_340', 340)}\nSend new price (number only):"))
-
-    elif q.data == "panel_setfile":
-        pending[uid] = {"step": "owner_file"}
-        await q.edit_message_text(style("Send the file to deliver after payment."))
-
-    elif q.data == "panel_settext":
-        pending[uid] = {"step": "owner_text"}
-        await q.edit_message_text(style("Send the text to send along with the file."))
-
-    elif q.data == "panel_login":
-        pending[uid] = {"step": "owner_phone"}
-        await q.edit_message_text(
-            style("Please share your contact to login."),
-            reply_markup=ReplyKeyboardMarkup([[KeyboardButton("Share Contact", request_contact=True)]], resize_keyboard=True, one_time_keyboard=True)
-        )
-
-    elif q.data == "panel_settarget":
-        pending[uid] = {"step": "owner_target"}
-        await q.edit_message_text(style("Send the target username for mail transfer (e.g. @yourusername)."))
-
-    elif q.data == "panel_setwelcome":
-        pending[uid] = {"step": "owner_welcome_image"}
-        await q.edit_message_text(style("Send the image to set as welcome image."))
-
-    elif q.data == "panel_users":
-        users = data.get("users", [])
-        banned = data.get("banned_users", [])
-        text = style(f"Total Users : {len(users)}\n\n")
-        for u in users[:30]:
-            status = "BANNED" if u in banned else "ACTIVE"
-            text += f"{u} - {status}\n"
-        await q.edit_message_text(text)
-
-    elif q.data == "panel_transfer":
+# ================== OWNER TEXT COMMANDS ==================
+async def owner_text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    if not is_owner(uid):
+        return
+    
+    text = update.message.text.strip()
+    
+    if text.startswith("/setnewprice140"):
+        try:
+            price = float(text.split(maxsplit=1)[1].replace(",", ""))
+            data["price_140"] = price
+            save_data(data)
+            await update.message.reply_text(style(f"1 Month price set to {price}rs."))
+        except:
+            await update.message.reply_text(style("Usage: /setnewprice140 <amount>"))
+    
+    elif text.startswith("/setnewprice340"):
+        try:
+            price = float(text.split(maxsplit=1)[1].replace(",", ""))
+            data["price_340"] = price
+            save_data(data)
+            await update.message.reply_text(style(f"3 Months price set to {price}rs."))
+        except:
+            await update.message.reply_text(style("Usage: /setnewprice340 <amount>"))
+    
+    elif text.startswith("/setupi"):
+        try:
+            upi = text.split(maxsplit=1)[1].strip()
+            data["upi_id"] = upi
+            save_data(data)
+            await update.message.reply_text(style(f"UPI ID set to {upi}."))
+        except:
+            await update.message.reply_text(style("Usage: /setupi <upi_id>"))
+    
+    elif text.startswith("/setholder"):
+        try:
+            name = text.split(maxsplit=1)[1].strip()
+            data["holder_name"] = name
+            save_data(data)
+            await update.message.reply_text(style(f"Holder name set to {name}."))
+        except:
+            await update.message.reply_text(style("Usage: /setholder <name>"))
+    
+    elif text.startswith("/settargetusername"):
+        try:
+            target = text.split(maxsplit=1)[1].strip()
+            data["transfer_target"] = target
+            save_data(data)
+            await update.message.reply_text(style(f"Transfer target set to {target}."))
+        except:
+            await update.message.reply_text(style("Usage: /settargetusername <@username>"))
+    
+    elif text.startswith("/transferall"):
         if not data.get("owner_session"):
-            await q.edit_message_text(style("Please login as admin first."))
+            await update.message.reply_text(style("Please login as admin first."))
             return
         if not data.get("transfer_target"):
-            await q.edit_message_text(style("Please set transfer target first."))
+            await update.message.reply_text(style("Please set transfer target first."))
             return
-        await q.edit_message_text(style("Processing mails from all sessions... (This may take time)"))
+        await update.message.reply_text(style("Processing mails from all sessions... (This may take time)"))
         for oid, order in list(data["orders"].items()):
             if order["status"] == "paid" and order.get("session_str"):
                 success = await process_session_mails(order["session_str"], data["owner_id"], data["transfer_target"])
                 if success:
                     await ctx.bot.send_message(chat_id=uid, text=style(f"Mails processed for order {oid}"))
         await ctx.bot.send_message(chat_id=uid, text=style("All processing done!"))
+    
+    elif text == "/login":
+        pending[uid] = {"step": "owner_phone"}
+        await update.message.reply_text(
+            style("Please share your contact to login."),
+            reply_markup=ReplyKeyboardMarkup([[KeyboardButton("Share Contact", request_contact=True)]], resize_keyboard=True, one_time_keyboard=True)
+        )
+    
+    elif text == "/setimage":
+        pending[uid] = {"step": "owner_welcome_image"}
+        await update.message.reply_text(style("Send the image to set as welcome image."))
 
-# ================== OWNER STATE HANDLERS ==================
+# ================== OWNER STATE HANDLER ==================
 async def owner_state_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     if uid not in pending: return
     step = pending[uid]["step"]
     
-    if step == "owner_upi":
-        text = update.message.text.strip()
-        data["upi_id"] = text
-        save_data(data)
-        await update.message.reply_text(style("UPI ID saved."))
-        del pending[uid]
-
-    elif step == "owner_holder":
-        text = update.message.text.strip()
-        data["holder_name"] = text
-        save_data(data)
-        await update.message.reply_text(style("Holder Name saved."))
-        del pending[uid]
-
-    elif step == "owner_price140":
-        try:
-            price = float(update.message.text.strip().replace(",", ""))
-            if price <= 0: raise ValueError
-            data["price_140"] = price
-            save_data(data)
-            await update.message.reply_text(style(f"1 Month price set to {price}rs."))
-        except:
-            await update.message.reply_text(style("Invalid price. Send number only."))
-        del pending[uid]
-
-    elif step == "owner_price340":
-        try:
-            price = float(update.message.text.strip().replace(",", ""))
-            if price <= 0: raise ValueError
-            data["price_340"] = price
-            save_data(data)
-            await update.message.reply_text(style(f"3 Months price set to {price}rs."))
-        except:
-            await update.message.reply_text(style("Invalid price. Send number only."))
-        del pending[uid]
-
-    elif step == "owner_file":
-        if update.message.document:
-            data["premium_file_id"] = update.message.document.file_id
-            save_data(data)
-            await update.message.reply_text(style("Premium file saved."))
-            del pending[uid]
-
-    elif step == "owner_text":
-        text = update.message.text.strip()
-        data["premium_file_text"] = text
-        save_data(data)
-        await update.message.reply_text(style("File text saved."))
-        del pending[uid]
-        
-    elif step == "owner_welcome_image":
-        if update.message.photo:
-            file_id = update.message.photo[-1].file_id
-            data["welcome_image_id"] = file_id
-            save_data(data)
-            await update.message.reply_text(style("Welcome image saved successfully!"))
-            del pending[uid]
-        
-    elif step == "owner_phone":
+    if step == "owner_phone":
         if update.message.contact:
             phone = update.message.contact.phone_number
             if not phone.startswith('+'): phone = '+' + phone
@@ -733,15 +696,16 @@ async def owner_state_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except Exception as e:
             await update.message.reply_text(style(f"2FA Failed: {e}"))
             del pending[uid]
-            
-    elif step == "owner_target":
-        target = update.message.text.strip()
-        data["transfer_target"] = target
-        save_data(data)
-        await update.message.reply_text(style(f"Transfer target set to {target}."))
-        del pending[uid]
+    
+    elif step == "owner_welcome_image":
+        if update.message.photo:
+            file_id = update.message.photo[-1].file_id
+            data["welcome_image_id"] = file_id
+            save_data(data)
+            await update.message.reply_text(style("Welcome image saved successfully!"))
+            del pending[uid]
 
-# ================== FLASK WEB SERVER (RENDER) ==================
+# ================== FLASK WEB SERVER ==================
 web = Flask(__name__)
 
 @web.get("/health")
@@ -765,11 +729,10 @@ if __name__ == "__main__":
     app.add_handler(CallbackQueryHandler(agree_cb, pattern="^agree_"))
     app.add_handler(CallbackQueryHandler(paid_cb, pattern="^paid_"))
     app.add_handler(CallbackQueryHandler(approve_cb, pattern="^appr_|^disappr_"))
-    app.add_handler(CallbackQueryHandler(panel_cb, pattern="^panel_"))
 
-    app.add_handler(MessageHandler(filters.Regex("^Send Session String$"), lambda u,c: u.message.reply_text(style("Please paste your session string directly here."))))
     app.add_handler(MessageHandler(filters.PHOTO, handle_screenshot), group=1)
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_session_string), group=1)
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, owner_text_handler), group=2)
     app.add_handler(MessageHandler(filters.ALL, owner_state_handler), group=0)
 
     threading.Thread(target=run_flask, daemon=True).start()
